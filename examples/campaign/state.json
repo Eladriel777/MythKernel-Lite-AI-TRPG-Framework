@@ -1,0 +1,28 @@
+{
+  "nextRecord": 1,
+  "game": {
+    "clock": 0,
+    "location": "Archive foyer",
+    "actors": {
+      "explorer": {
+        "hp": 8,
+        "maxHp": 8,
+        "resources": {
+          "focus": {
+            "current": 2,
+            "max": 2
+          }
+        }
+      }
+    },
+    "world": {
+      "door": "closed"
+    },
+    "knowledge": {
+      "explorer": [],
+      "caretaker": [
+        "The archive closes at dusk."
+      ]
+    }
+  }
+}

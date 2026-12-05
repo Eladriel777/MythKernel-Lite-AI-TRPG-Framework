@@ -1,0 +1,42 @@
+'use strict';
+const k=require('../index.cjs');
+async function regressions(){
+ let count=0;function a(v,n){if(!v)throw Error(n);count++}async function rejects(f,n){let fail=false;try{await f()}catch{fail=true}a(fail,n)}
+ const raw='Test request',state={actors:{hero:{hp:8,maxHp:8,resources:{focus:{current:2,max:2}}}},world:{flag:false}},body='# Example\n\n## Rule\nFull text.\n\n### Detail\nNested text.\n\n## Other\nMore.\n',unicode='A😀\nB你\n'+('x'.repeat(83))+'\n';
+ const store=k.memoryStore({...k.seed(state,{requiredSources:['rules.md','unicode.md']}),'rules.md':body,'unicode.md':unicode}),gm=k.createCampaign(store,{validate:k.validateResources,random:()=>0.6});
+ const before=await k.recovery(store).open();a(before.missing.length===0,'initial plan');a(before.state.nextRecord===1,'initial sequence');
+ const roll=await gm.run({roll:{raw,key:'check',count:1,sides:20}});a(roll.dice[0]===13,'dice');
+ await gm.run({stage:{raw,reply:'A',changes:[{path:['actors','hero','hp'],value:7}],memory:'A note'}});
+ const again=await gm.run({roll:{raw,key:'check',count:1,sides:20},stage:{raw,reply:'B',changes:[{path:['actors','hero','hp'],value:5}],memory:'B note'}});a(again.dice[0]===13,'locked dice');a((await gm.load()).state.game.actors.hero.hp===8,'no pollution');
+ await rejects(()=>gm.run({roll:{raw,key:'check',count:2,sides:20}}),'changed dice');
+ await rejects(()=>gm.run({roll:{raw,key:'late',count:1,sides:20}}),'late dice');
+ await rejects(()=>gm.run({confirm:{raw,reply:'not selected'}}),'wrong acceptance');
+ await rejects(()=>gm.run({discard:{raw,reason:'reroll'}}),'cannot discard locked dice');
+ await rejects(()=>gm.run({stage:{raw,reply:'A',changes:[]}}),'same reply different effects');
+ await rejects(()=>gm.run({stage:{raw:'different',reply:'C'}}),'pending mismatch');
+ await rejects(()=>gm.run({stage:{raw,reply:'bad',changes:[{path:['actors','hero','hp'],value:99}]}}),'HP bound');
+ await rejects(()=>gm.run({stage:{raw,reply:'bad resource',changes:[{path:['actors','hero','resources','focus','current'],value:-1}]}}),'resource bound');
+ await rejects(()=>gm.run({stage:{raw,reply:'prototype',changes:[{path:['__proto__'],value:{}}]}}),'unsafe key');
+ const side=await gm.run({side:{raw:'Side question',reply:'Side answer'}});
+ a((await gm.load()).pending.candidates.length===2,'side does not confirm');
+ const selected=await gm.run({confirm:{raw,reply:'A'},stage:{raw:'Next',reply:'C'}});
+ const loaded=await gm.load(),ref=loaded.ref;a(loaded.state.game.actors.hero.hp===7,'choose earlier version');a(loaded.pending.candidates[0].reply==='C','next draft');a(loaded.state.nextRecord===3,'sequence');
+ const records=(await store.read(ref,k.segment(1))).content.trim().split('\n').map(JSON.parse);
+ a(records[0].kind==='side'&&records[1].sideRecords[0]===records[0].n,'side chronology');a(records[1].dice.check.values[0]===13,'dice archived');a(records[1].reply==='A','exact raw');a(!(await store.read(ref,'memory.md')).content.includes('B note'),'discarded memory');a((await store.read(ref,'memory.md')).content.includes('A note'),'selected memory');
+ await rejects(()=>gm.run({expectedRef:before.ref,confirm:{raw:'Next',reply:'C'}}),'stale expected ref');
+ const rec=k.recovery(store),op=await rec.open();a(op.history.length===1&&op.missing.length===0,'discover new history');
+ let offset=0,reconstructed='';while(offset!==null){const chunk=await rec.readPart(ref,'unicode.md',offset,5,k.utf8Bytes(unicode));reconstructed+=chunk.content;offset=chunk.nextOffset}a(reconstructed===unicode,'lossless unicode chunks');
+ await rejects(()=>rec.readPart(ref,'unicode.md',0,5,999),'byte mismatch');
+ const q=k.sources(store,ref),found=await q.lookup('Rule',['rules.md']);a(found.status==='found'&&found.matches[0].content.includes('Nested text.')&&!found.matches[0].content.includes('Other'),'complete heading scope');
+ a((await q.lookup('Absent',['rules.md'])).status==='not-found','missing not invented');
+ a((await q.find('text',['rules.md'],{limit:1})).limited,'search truncation explicit');
+ a((await q.find('word',['missing.md'])).errors.length===1,'source failure visible');
+ await gm.run({confirm:{raw:'Next',reply:'C'}});
+ for(let i=0;i<38;i++)await gm.run({side:{raw:'question '+i,reply:'answer '+i}});
+ const final=await k.recovery(store).open();a(final.state.nextRecord===42&&final.history.length===2&&final.missing.length===0,'segment rollover');
+ const fake=k.memoryStore({...k.seed(state,{requiredSources:['missing.md']}),state:'x'});a((await k.recovery(fake).open()).missing.includes('missing.md'),'missing required source');
+ a(k.patch(state,[{path:['world','flag'],value:true}]).world.flag===true,'local correction patch');
+ return count;
+}
+module.exports=regressions;
+if(require.main===module)regressions().then(n=>console.log(n+' structural assertions passed')).catch(e=>{console.error(e);process.exitCode=1});

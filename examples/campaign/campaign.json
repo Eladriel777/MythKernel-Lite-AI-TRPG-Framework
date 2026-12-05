@@ -1,0 +1,10 @@
+{
+  "name": "The Lantern Archive (synthetic)",
+  "currentModule": "sources/adventure.md",
+  "requiredSources": [
+    "sources/adventure.md",
+    "sources/rules.md"
+  ],
+  "priorHistory": [],
+  "gmStudy": []
+}
