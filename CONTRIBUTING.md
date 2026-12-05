@@ -1,0 +1,3 @@
+# Contributing
+
+Use original fictional fixtures and synthetic regression cases. Never submit actual private campaigns, personal transcripts, credentials, commercial rulebooks or modules. Describe the real problem, why a change is worth the runtime/maintenance cost, what was actually tested, and what remains unverified. Preserve source completeness, deep recovery, GM craft, and accepted dialogue; keep routine overhead low. Run npm test and npm run demo. For architectural changes update docs/decisions.md and relevant integration guides. A green test suite proves only its actual assertions. Contributions are under Apache-2.0; external references remain under their respective rights.
